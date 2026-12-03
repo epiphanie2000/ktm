@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f24">
+  <title>Trouver un technicien</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icone.svg">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header>
+    <div class="logo">T</div>
+    <h1><span data-nom>…</span><small data-sous-titre>Un technicien chez vous</small></h1>
+    <nav><a href="/technicien.html">Espace technicien</a></nav>
+  </header>
+
+  <div class="chat">
+    <div class="fil" id="fil" aria-live="polite"></div>
+    <div class="raccourcis" id="raccourcis">
+      <button type="button">J'ai besoin d'un dépannage</button>
+      <button type="button">C'est urgent</button>
+      <button type="button">Voir mes rendez-vous</button>
+    </div>
+    <form class="saisie" id="form">
+      <input id="message" autocomplete="off" placeholder="Écrivez votre message…" aria-label="Votre message">
+      <button id="envoyer">Envoyer</button>
+    </form>
+  </div>
+
+  <script type="module">
+    const fil = document.getElementById('fil');
+    const form = document.getElementById('form');
+    const champ = document.getElementById('message');
+    const bouton = document.getElementById('envoyer');
+    let session = localStorage.getItem('session-chat') || '';
+
+    const conf = await fetch('/api/config').then((r) => r.json());
+    document.querySelector('[data-nom]').textContent = conf.nomService;
+    document.querySelector('[data-sous-titre]').textContent = `${conf.metier} · ${conf.ville}`;
+    document.title = `${conf.nomService} — ${conf.metier}`;
+
+    function bulle(texte, qui) {
+      const div = document.createElement('div');
+      div.className = `bulle ${qui}`;
+      div.textContent = texte;
+      fil.append(div);
+      fil.scrollTop = fil.scrollHeight;
+      return div;
+    }
+
+    const historique = JSON.parse(sessionStorage.getItem('fil') || '[]');
+    if (historique.length) historique.forEach(([t, q]) => bulle(t, q));
+    else bulle(`Bonjour ! Je suis l'assistant ${conf.nomService}. Décrivez-moi votre problème, je vous trouve un technicien (${conf.metier.toLowerCase()}) disponible près de chez vous.`, 'agent');
+
+    function memoriser(t, q) {
+      historique.push([t, q]);
+      sessionStorage.setItem('fil', JSON.stringify(historique.slice(-60)));
+    }
+
+    async function envoyer(texte) {
+      if (!texte.trim()) return;
+      bulle(texte, 'moi');
+      memoriser(texte, 'moi');
+      champ.value = '';
+      bouton.disabled = true;
+      const attente = bulle('L\'assistant écrit…', 'agent attente');
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session, message: texte }),
+        });
+        const data = await r.json();
+        attente.remove();
+        if (!r.ok) throw new Error(data.erreur || 'Erreur');
+        session = data.session;
+        localStorage.setItem('session-chat', session);
+        bulle(data.reponse, 'agent');
+        memoriser(data.reponse, 'agent');
+      } catch (e) {
+        attente.remove();
+        bulle('Connexion impossible. Vérifiez votre réseau et réessayez.', 'agent');
+      } finally {
+        bouton.disabled = false;
+        champ.focus();
+      }
+    }
+
+    form.addEventListener('submit', (e) => { e.preventDefault(); envoyer(champ.value); });
+    document.querySelectorAll('#raccourcis button').forEach((b) => b.addEventListener('click', () => envoyer(b.textContent)));
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+  </script>
+</body>
+</html>

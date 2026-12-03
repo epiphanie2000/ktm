@@ -1,0 +1,15 @@
+{
+  "name": "TechniCall — Un technicien chez vous",
+  "short_name": "TechniCall",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#1b1f24",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Espace technicien", "url": "/technicien.html" }
+  ]
+}

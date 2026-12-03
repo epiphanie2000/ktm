@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f24">
+  <title>Espace technicien</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header>
+    <div class="logo">T</div>
+    <h1>Espace technicien<small data-sous-titre></small></h1>
+    <nav><a href="/">Accueil</a></nav>
+  </header>
+
+  <main>
+    <!-- Non connecté : inscription ou connexion -->
+    <section id="accueil">
+      <div class="carte">
+        <h2>Déjà inscrit ?</h2>
+        <label for="code">Votre code d'accès</label>
+        <div class="ligne">
+          <input id="code" autocomplete="off">
+          <button id="btn-connexion" style="flex:0">Entrer</button>
+        </div>
+        <p class="erreur" id="err-connexion"></p>
+      </div>
+
+      <form class="carte" id="form-inscription">
+        <h2>Rejoindre la plateforme</h2>
+        <p class="info">Inscription gratuite. Les clients vous sont envoyés selon vos zones et votre planning.</p>
+        <label for="nom">Nom complet</label>
+        <input id="nom" required>
+        <label for="telephone">Téléphone</label>
+        <input id="telephone" type="tel" placeholder="+225 07 00 00 00 00" required>
+        <label for="whatsapp">WhatsApp (si différent)</label>
+        <input id="whatsapp" type="tel">
+        <label>Zones où vous intervenez</label>
+        <div class="zones" id="zones"></div>
+        <label for="competences">Spécialités</label>
+        <input id="competences" placeholder="ex. split, armoire, chambre froide">
+        <div class="ligne">
+          <div><label for="experience">Années d'expérience</label><input id="experience" type="number" min="0" value="0"></div>
+          <div><label for="tarif">Frais de déplacement</label><input id="tarif" type="number" min="0" placeholder="facultatif"></div>
+        </div>
+        <label for="source">Où êtes-vous déjà référencé ? (site, annuaire…)</label>
+        <input id="source" placeholder="facultatif">
+        <label class="case"><input type="checkbox" id="consentement">
+          <span>J'accepte que mon nom et mon numéro soient transmis aux clients qui réservent une intervention avec moi.</span></label>
+        <p class="erreur" id="err-inscription"></p>
+        <button>S'inscrire</button>
+      </form>
+    </section>
+
+    <!-- Après inscription : afficher le code une seule fois -->
+    <section id="nouveau-code" class="cache">
+      <div class="carte">
+        <h2>Bienvenue !</h2>
+        <p>Voici votre code d'accès. <strong>Notez-le</strong> : il vous sera demandé pour vous reconnecter.</p>
+        <p class="code" id="code-affiche"></p>
+        <button id="btn-continuer">Continuer vers mon planning</button>
+      </div>
+    </section>
+
+    <!-- Connecté -->
+    <section id="espace" class="cache">
+      <div class="carte">
+        <div class="ligne">
+          <h2 id="bonjour" style="margin:0"></h2>
+          <label class="case" style="flex:0;white-space:nowrap;margin:0"><input type="checkbox" id="actif"> Disponible</label>
+        </div>
+        <p class="info" id="resume"></p>
+      </div>
+
+      <div class="carte">
+        <h2>Missions</h2>
+        <div id="missions"><p class="info">Chargement…</p></div>
+      </div>
+
+      <div class="carte">
+        <h2>Mon planning de la semaine</h2>
+        <p class="info">Cochez vos jours de travail. L'assistant ne propose aux clients que ces horaires.</p>
+        <div id="planning"></div>
+        <p class="erreur" id="err-planning"></p>
+        <button id="btn-planning">Enregistrer le planning</button>
+      </div>
+
+      <div class="carte">
+        <h2>Absences</h2>
+        <div class="ligne">
+          <div><label>Du</label><input type="datetime-local" id="abs-debut"></div>
+          <div><label>Au</label><input type="datetime-local" id="abs-fin"></div>
+        </div>
+        <label>Motif</label>
+        <input id="abs-motif" placeholder="facultatif">
+        <p class="erreur" id="err-absence"></p>
+        <button class="secondaire" id="btn-absence">Ajouter l'absence</button>
+        <div id="absences"></div>
+      </div>
+
+      <button class="secondaire" id="btn-deconnexion">Se déconnecter</button>
+    </section>
+  </main>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+    const ORDRE = [1, 2, 3, 4, 5, 6, 0];
+    let token = localStorage.getItem('token-technicien');
+
+    const conf = await fetch('/api/config').then((r) => r.json());
+    document.querySelector('[data-sous-titre]').textContent = `${conf.nomService} · ${conf.metier}`;
+
+    async function api(chemin, options = {}) {
+      const r = await fetch('/api' + chemin, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      });
+      const data = r.status === 204 ? null : await r.json();
+      if (!r.ok) throw new Error(data?.erreur || 'Erreur');
+      return data;
+    }
+
+    function zonesCases(conteneur, choisies = []) {
+      conteneur.innerHTML = '';
+      for (const z of conf.zones) {
+        const l = document.createElement('label');
+        const c = Object.assign(document.createElement('input'), { type: 'checkbox', value: z, checked: choisies.includes(z) });
+        l.append(c, z);
+        conteneur.append(l);
+      }
+    }
+    zonesCases($('zones'));
+
+    function afficher(section) {
+      for (const id of ['accueil', 'nouveau-code', 'espace']) $(id).classList.toggle('cache', id !== section);
+    }
+
+    $('form-inscription').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('err-inscription').textContent = '';
+      try {
+        const { token: t } = await api('/techniciens', {
+          method: 'POST',
+          body: {
+            nom: $('nom').value,
+            telephone: $('telephone').value,
+            whatsapp: $('whatsapp').value || undefined,
+            zones: [...$('zones').querySelectorAll('input:checked')].map((c) => c.value),
+            competences: $('competences').value,
+            experience_ans: Number($('experience').value),
+            tarif_deplacement: $('tarif').value ? Number($('tarif').value) : undefined,
+            source: $('source').value,
+            consentement: $('consentement').checked,
+            // Planning par défaut : lundi à samedi, 8 h – 18 h (modifiable ensuite).
+            disponibilites: [1, 2, 3, 4, 5, 6].map((j) => ({ jour_semaine: j, debut: '08:00', fin: '18:00' })),
+          },
+        });
+        token = t;
+        localStorage.setItem('token-technicien', t);
+        $('code-affiche').textContent = t;
+        afficher('nouveau-code');
+      } catch (err) {
+        $('err-inscription').textContent = err.message;
+      }
+    });
+
+    $('btn-continuer').addEventListener('click', charger);
+
+    $('btn-connexion').addEventListener('click', async () => {
+      token = $('code').value.trim();
+      $('err-connexion').textContent = '';
+      try {
+        await charger();
+        localStorage.setItem('token-technicien', token);
+      } catch (err) {
+        token = null;
+        $('err-connexion').textContent = err.message;
+      }
+    });
+
+    $('btn-deconnexion').addEventListener('click', () => {
+      localStorage.removeItem('token-technicien');
+      token = null;
+      afficher('accueil');
+    });
+
+    function dessinerPlanning(dispos) {
+      const p = $('planning');
+      p.innerHTML = '';
+      for (const j of ORDRE) {
+        const d = dispos.find((x) => x.jour_semaine === j);
+        const ligne = document.createElement('div');
+        ligne.className = 'jour';
+        ligne.dataset.jour = j;
+        ligne.innerHTML = `<label class="case"><input type="checkbox" ${d ? 'checked' : ''}> ${JOURS[j]}</label>
+          <input type="time" value="${d?.debut || '08:00'}"><input type="time" value="${d?.fin || '18:00'}">`;
+        p.append(ligne);
+      }
+    }
+
+    function texteStatut(s) {
+      return { proposee: 'À accepter', confirmee: 'Confirmée', terminee: 'Terminée', en_attente: 'En attente' }[s] || s;
+    }
+
+    async function chargerMissions() {
+      const missions = await api('/moi/missions');
+      const c = $('missions');
+      if (!missions.length) {
+        c.innerHTML = '<p class="info">Aucune mission pour le moment. Les nouvelles demandes vous arrivent aussi par WhatsApp.</p>';
+        return;
+      }
+      c.innerHTML = '';
+      for (const m of missions) {
+        const div = document.createElement('div');
+        div.className = 'mission';
+        const urgent = m.urgence ? ' · <strong style="color:var(--alerte)">URGENT</strong>' : '';
+        div.innerHTML = `<div class="ligne"><strong>${m.creneau}</strong><span class="badge ${m.statut}" style="flex:0">${texteStatut(m.statut)}</span></div>
+          <p class="info"></p><p></p><div class="ligne"></div>`;
+        div.querySelector('.info').innerHTML = `${m.reference} · ${escape(m.zone)}${m.adresse ? ' — ' + escape(m.adresse) : ''}${urgent}`;
+        div.querySelectorAll('p')[1].textContent = `${m.client_nom}${m.client_telephone ? ' · ' + m.client_telephone : ''} : ${m.description}`;
+        const actions = div.querySelector('.ligne:last-child');
+        const action = (texte, classe, chemin) => {
+          const b = Object.assign(document.createElement('button'), { textContent: texte, className: classe });
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            try { await api(`/moi/missions/${m.reference}/${chemin}`, { method: 'POST' }); }
+            catch (e) { alert(e.message); }
+            chargerMissions();
+          });
+          actions.append(b);
+        };
+        if (m.statut === 'proposee') { action('Accepter', 'ok', 'accepter'); action('Refuser', 'danger', 'refuser'); }
+        if (m.statut === 'confirmee') action('Marquer terminée', 'secondaire', 'terminer');
+        c.append(div);
+      }
+    }
+
+    function escape(s) {
+      const d = document.createElement('div');
+      d.textContent = s ?? '';
+      return d.innerHTML;
+    }
+
+    function dessinerAbsences(liste) {
+      const c = $('absences');
+      c.innerHTML = '';
+      for (const a of liste) {
+        const div = document.createElement('div');
+        div.className = 'ligne';
+        div.style.marginTop = '8px';
+        const span = document.createElement('span');
+        span.textContent = `${a.debut.replace('T', ' ')} → ${a.fin.replace('T', ' ')}${a.motif ? ' (' + a.motif + ')' : ''}`;
+        const b = Object.assign(document.createElement('button'), { textContent: 'Supprimer', className: 'danger' });
+        b.style.flex = '0';
+        b.addEventListener('click', async () => dessinerAbsences((await api(`/moi/absences/${a.id}`, { method: 'DELETE' })).indisponibilites));
+        div.append(span, b);
+        c.append(div);
+      }
+    }
+
+    async function charger() {
+      const moi = await api('/moi');
+      $('bonjour').textContent = `Bonjour ${moi.nom.split(' ')[0]}`;
+      $('resume').textContent = `Zones : ${moi.zones.join(', ')}${moi.note_moyenne ? ` · Note ${moi.note_moyenne.toFixed(1)}/5 (${moi.nb_avis} avis)` : ''}`;
+      $('actif').checked = moi.actif;
+      dessinerPlanning(moi.disponibilites);
+      dessinerAbsences(moi.indisponibilites);
+      afficher('espace');
+      chargerMissions();
+    }
+
+    $('actif').addEventListener('change', async (e) => { await api('/moi', { method: 'PATCH', body: { actif: e.target.checked } }); });
+
+    $('btn-planning').addEventListener('click', async () => {
+      $('err-planning').textContent = '';
+      const disponibilites = [...$('planning').children]
+        .filter((l) => l.querySelector('input[type=checkbox]').checked)
+        .map((l) => {
+          const [debut, fin] = l.querySelectorAll('input[type=time]');
+          return { jour_semaine: Number(l.dataset.jour), debut: debut.value, fin: fin.value };
+        });
+      try {
+        await api('/moi/disponibilites', { method: 'PUT', body: { disponibilites } });
+        $('err-planning').textContent = '';
+        $('btn-planning').textContent = 'Enregistré ✓';
+        setTimeout(() => ($('btn-planning').textContent = 'Enregistrer le planning'), 1500);
+      } catch (err) {
+        $('err-planning').textContent = err.message;
+      }
+    });
+
+    $('btn-absence').addEventListener('click', async () => {
+      $('err-absence').textContent = '';
+      try {
+        const moi = await api('/moi/absences', {
+          method: 'POST',
+          body: { debut: $('abs-debut').value, fin: $('abs-fin').value, motif: $('abs-motif').value },
+        });
+        dessinerAbsences(moi.indisponibilites);
+      } catch (err) {
+        $('err-absence').textContent = err.message;
+      }
+    });
+
+    if (token) charger().catch(() => afficher('accueil'));
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+  </script>
+</body>
+</html>
