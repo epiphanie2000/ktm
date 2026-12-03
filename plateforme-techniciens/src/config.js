@@ -33,20 +33,31 @@ export const config = {
     'Mécanique auto',
   ]),
   nomService: env.NOM_SERVICE || 'TechniCall',
-  ville: env.VILLE || 'Abidjan',
+  ville: env.VILLE || 'Douala',
+  // Quartiers desservis. Pour Yaoundé, voir l'exemple dans .env.example.
   zones: list(env.ZONES, [
-    'Cocody',
-    'Plateau',
-    'Yopougon',
-    'Marcory',
-    'Treichville',
-    'Abobo',
-    'Adjamé',
-    'Koumassi',
-    'Port-Bouët',
-    'Bingerville',
+    'Akwa',
+    'Bonanjo',
+    'Bonapriso',
+    'Deïdo',
+    'Bali',
+    'New Bell',
+    'Bépanda',
+    'Ndokoti',
+    'Makepe',
+    'Bonamoussadi',
+    'Kotto',
+    'Logpom',
+    'Logbessou',
+    'Cité des Palmiers',
+    'Logbaba',
+    'Nyalla',
+    'Yassa',
+    'Japoma',
+    'PK8 – PK14',
+    'Bonabéri',
   ]),
-  fuseauHoraire: env.FUSEAU_HORAIRE || 'Africa/Abidjan',
+  fuseauHoraire: env.FUSEAU_HORAIRE || 'Africa/Douala',
   dureeInterventionMinutes: Number(env.DUREE_INTERVENTION_MIN || 120),
   // Délai laissé au technicien pour accepter une mission avant de la proposer au suivant.
   delaiAcceptationMinutes: Number(env.DELAI_ACCEPTATION_MIN || 30),
@@ -64,7 +75,22 @@ export const config = {
     verifierSignature: env.TWILIO_VERIFY_SIGNATURE !== 'false',
   },
 
+  // WhatsApp Business via l'API officielle de Meta (Cloud API) : fonctionne avec un numéro camerounais.
+  meta: {
+    token: env.META_WHATSAPP_TOKEN || '',
+    phoneNumberId: env.META_PHONE_NUMBER_ID || '',
+    appSecret: env.META_APP_SECRET || '',
+    verifyToken: env.META_VERIFY_TOKEN || '',
+    versionGraph: env.META_GRAPH_VERSION || 'v23.0',
+    // Modèle de message approuvé par Meta, avec une seule variable {{1}} dans le corps.
+    // Obligatoire pour écrire à quelqu'un qui n'a pas écrit dans les dernières 24 h
+    // (ex. prévenir un technicien d'une nouvelle mission).
+    modeleNotification: env.META_MODELE_NOTIFICATION || '',
+    langueModele: env.META_LANGUE_MODELE || 'fr',
+  },
+
   adminToken: env.ADMIN_TOKEN || '',
 };
 
+export const metaActif = Boolean(config.meta.token && config.meta.phoneNumberId);
 export const twilioActif = Boolean(config.twilio.accountSid && config.twilio.authToken);

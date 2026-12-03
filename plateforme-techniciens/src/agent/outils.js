@@ -36,7 +36,7 @@ export const definitionsOutils = [
     input_schema: objet(
       {
         client_nom: { type: 'string' },
-        client_telephone: { type: 'string', description: 'Numéro au format international, ex. +2250700000000' },
+        client_telephone: { type: 'string', description: 'Numéro au format international, ex. +237690000000' },
         metier: { type: 'string', enum: config.metiers },
         zone: { type: 'string' },
         adresse: { type: 'string', description: 'Repère ou adresse précise ; chaîne vide si inconnue' },

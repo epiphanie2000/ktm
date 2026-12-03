@@ -24,9 +24,9 @@ beforeEach(() => {
   resetDbForTests();
   inscrire({
     nom: 'Awa',
-    telephone: '+2250700000001',
+    telephone: '+237600000001',
     metiers: ['Froid et climatisation'],
-    zones: ['Cocody'],
+    zones: ['Akwa'],
     consentement: true,
     disponibilites: [0, 1, 2, 3, 4, 5, 6].map((j) => ({ jour_semaine: j, debut: '00:00', fin: '23:59' })),
   });
@@ -44,9 +44,9 @@ test("l'agent appelle l'outil de réservation avec le numéro réel de l'appelan
           name: 'reserver_intervention',
           input: {
             client_nom: 'Koffi',
-            client_telephone: '+2250599999999', // l'agent se trompe de numéro…
+            client_telephone: '+237699999999', // l'agent se trompe de numéro…
             metier: 'Froid et climatisation',
-            zone: 'Cocody',
+            zone: 'Akwa',
             adresse: '',
             description: 'Climatiseur en panne',
             debut: `${demain}T10:00`,
@@ -59,12 +59,12 @@ test("l'agent appelle l'outil de réservation avec le numéro réel de l'appelan
   ]);
   definirClientPourTests(client);
 
-  const texte = await repondre({ conversationId: 'appel:CA1', canal: 'telephone', telephone: '+2250500000000', message: 'Oui je confirme' });
+  const texte = await repondre({ conversationId: 'appel:CA1', canal: 'telephone', telephone: '+237600000000', message: 'Oui je confirme' });
   assert.equal(texte, "C'est réservé !");
 
   // …mais c'est le numéro de l'appelant qui est enregistré.
   const i = getDb().prepare('SELECT * FROM interventions').get();
-  assert.equal(i.client_telephone, '+2250500000000');
+  assert.equal(i.client_telephone, '+237600000000');
   assert.equal(i.canal, 'telephone');
 
   // Le résultat de l'outil a bien été renvoyé au modèle.
@@ -81,8 +81,8 @@ test("l'historique est conservé entre deux messages de la même conversation", 
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Pour quand ?' }] },
   ]);
   definirClientPourTests(client);
-  await repondre({ conversationId: 'whatsapp:+2250500000000', canal: 'whatsapp', telephone: '+2250500000000', message: 'Ma clim fuit' });
-  await repondre({ conversationId: 'whatsapp:+2250500000000', canal: 'whatsapp', telephone: '+2250500000000', message: 'Cocody' });
+  await repondre({ conversationId: 'whatsapp:+237600000000', canal: 'whatsapp', telephone: '+237600000000', message: 'Ma clim fuit' });
+  await repondre({ conversationId: 'whatsapp:+237600000000', canal: 'whatsapp', telephone: '+237600000000', message: 'Akwa' });
   assert.equal(client.requetes[1].messages.length, 3);
 });
 
@@ -92,4 +92,15 @@ test('un refus du modèle renvoie un message poli sans casser la conversation', 
   assert.match(texte, /Désolé/);
   const ligne = getDb().prepare('SELECT messages FROM conversations WHERE id = ?').get('app:x');
   assert.deepEqual(JSON.parse(ligne.messages), []);
+});
+
+test('WhatsApp Meta : la signature du webhook est vérifiée', async () => {
+  const { signatureValide } = await import('../src/channels/meta-whatsapp.js');
+  const { createHmac } = await import('node:crypto');
+  const corps = Buffer.from('{"entry":[]}');
+  const bonne = 'sha256=' + createHmac('sha256', 'secret').update(corps).digest('hex');
+  assert.equal(signatureValide(corps, bonne, 'secret'), true);
+  assert.equal(signatureValide(corps, bonne, 'autre'), false);
+  assert.equal(signatureValide(corps, undefined, 'secret'), false);
+  assert.equal(signatureValide(corps, bonne, ''), false);
 });

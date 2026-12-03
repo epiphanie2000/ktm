@@ -10,7 +10,7 @@ import express from 'express';
 import twilio from 'twilio';
 import { config, twilioActif } from '../config.js';
 import { repondre, oublierConversation } from '../agent/agent.js';
-import { envoyer } from '../services/notifications.js';
+import { traiterWhatsApp } from './whatsapp-commun.js';
 
 const { VoiceResponse, MessagingResponse } = twilio.twiml;
 const VOIX = { language: 'fr-FR', voice: 'Polly.Lea-Neural' };
@@ -151,29 +151,4 @@ export function routesTwilio() {
   });
 
   return router;
-}
-
-const filesWhatsApp = new Map(); // numéro -> promesse : un message à la fois par client
-
-function traiterWhatsApp(numero, texte) {
-  const precedent = filesWhatsApp.get(numero) || Promise.resolve();
-  const suivant = precedent.then(async () => {
-    if (!texte) {
-      await envoyer(numero, 'Je ne lis que les messages texte pour le moment. Décrivez-moi votre besoin en quelques mots.');
-      return;
-    }
-    if (/^(recommencer|reset|nouveau)$/i.test(texte)) oublierConversation(`whatsapp:${numero}`);
-    try {
-      const reponse = await repondre({ conversationId: `whatsapp:${numero}`, canal: 'whatsapp', telephone: numero, message: texte });
-      await envoyer(numero, reponse);
-    } catch (err) {
-      console.error('Erreur agent (WhatsApp) :', err);
-      await envoyer(numero, 'Désolé, un problème technique est survenu. Réessayez dans quelques minutes.');
-    }
-  });
-  filesWhatsApp.set(numero, suivant);
-  suivant.finally(() => {
-    if (filesWhatsApp.get(numero) === suivant) filesWhatsApp.delete(numero);
-  }).catch(() => {});
-  return suivant;
 }

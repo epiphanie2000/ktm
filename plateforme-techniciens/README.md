@@ -1,7 +1,7 @@
 # Plateforme techniciens + agent IA
 
 Mise en relation « à la Yango » entre clients et techniciens de tous les métiers techniques
-(électricité, plomberie, climatisation, électroménager, informatique, solaire, etc.), dans une ville.
+(électricité, plomberie, climatisation, électroménager, informatique, solaire, etc.), dans une ville du Cameroun (Douala par défaut, Yaoundé en un réglage).
 Un client appelle, écrit sur WhatsApp ou ouvre l'application : l'agent IA lui demande son
 problème (et en déduit le métier), son quartier et **la période où il est disponible**, consulte le calendrier des
 techniciens, propose des créneaux libres et réserve. Le technicien choisi reçoit la mission
@@ -16,12 +16,13 @@ elle passe automatiquement au technicien suivant.
 | Calendrier, attribution, relance, annulation, notes | `src/services/planning.js` |
 | Inscription des techniciens, planning hebdo, absences | `src/services/techniciens.js` |
 | Appel téléphonique (voix, reconnaissance vocale en français) | `src/channels/twilio.js` → `/twilio/voix` |
-| WhatsApp | `src/channels/twilio.js` → `/twilio/whatsapp` |
+| WhatsApp (Meta, numéro +237) | `src/channels/meta-whatsapp.js` → `/meta/whatsapp` |
+| WhatsApp (Twilio, en secours) | `src/channels/twilio.js` → `/twilio/whatsapp` |
 | Application mobile installable (PWA) : chat client + espace technicien | `public/` |
 | API JSON de l'application et de l'administration | `src/channels/api.js` |
 
 La liste des métiers, la ville et les quartiers se règlent dans `.env` (par défaut :
-12 métiers techniques, Abidjan). Un technicien peut exercer plusieurs métiers.
+12 métiers techniques, 20 quartiers de Douala ; une liste pour Yaoundé est fournie). Un technicien peut exercer plusieurs métiers.
 
 ## Démarrer en local
 
@@ -42,7 +43,30 @@ npm test                  # tests (sans appel réseau)
 Sans Twilio configuré, les messages destinés aux techniciens et aux clients s'affichent dans
 la console.
 
-## Brancher le téléphone et WhatsApp (Twilio)
+## Brancher WhatsApp au Cameroun (Meta, recommandé)
+
+WhatsApp est le canal principal au Cameroun, et l'API officielle de Meta accepte un numéro
+camerounais (une puce MTN ou Orange dédiée, qui ne doit pas déjà être utilisée sur
+l'application WhatsApp).
+
+1. Créer un compte Meta Business et une application sur developers.facebook.com,
+   ajouter le produit WhatsApp et y enregistrer le numéro +237.
+2. Remplir `META_WHATSAPP_TOKEN` (jeton permanent d'un utilisateur système),
+   `META_PHONE_NUMBER_ID`, `META_APP_SECRET` et choisir `META_VERIFY_TOKEN`.
+3. Webhook : URL `https://votre-domaine.com/meta/whatsapp`, jeton = `META_VERIFY_TOKEN`,
+   s'abonner au champ `messages`.
+4. Faire approuver un modèle de message de type « Utilitaire » dont le corps est `{{1}}`
+   (ou une phrase contenant `{{1}}`) et mettre son nom dans `META_MODELE_NOTIFICATION`.
+   Il sert à prévenir les techniciens des nouvelles missions : Meta interdit les messages
+   libres à quelqu'un qui n'a pas écrit dans les dernières 24 heures.
+
+## Brancher le téléphone (Twilio)
+
+Twilio ne semble pas proposer de numéro local +237. Options : un numéro Twilio étranger
+(appel international pour le client), ou un renvoi d'appel depuis une ligne MTN / Orange vers
+ce numéro, ou plus tard un opérateur camerounais de téléphonie (SIP) branché sur le même
+fonctionnement.
+
 
 1. Créer un compte Twilio, acheter un numéro avec la voix, et activer WhatsApp (bac à sable
    pour tester, puis numéro WhatsApp Business validé par Meta pour la production).
@@ -85,4 +109,4 @@ sans accord (lois sur les données personnelles, conditions d'utilisation des si
   PostgreSQL si le volume grandit.
 - Un tableau de bord d'administration (les routes `/api/admin/*` existent déjà).
 - Validation des techniciens (pièce d'identité, diplôme) avant activation.
-- Paiement mobile (Orange Money, Wave, MTN MoMo) si la plateforme prend une commission.
+- Paiement mobile (MTN Mobile Money, Orange Money) si la plateforme prend une commission.
