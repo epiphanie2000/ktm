@@ -38,10 +38,12 @@
         <input id="telephone" type="tel" placeholder="+225 07 00 00 00 00" required>
         <label for="whatsapp">WhatsApp (si différent)</label>
         <input id="whatsapp" type="tel">
+        <label>Vos métiers</label>
+        <div class="zones" id="metiers"></div>
         <label>Zones où vous intervenez</label>
         <div class="zones" id="zones"></div>
         <label for="competences">Spécialités</label>
-        <input id="competences" placeholder="ex. split, armoire, chambre froide">
+        <input id="competences" placeholder="ex. split, tableau électrique, chauffe-eau">
         <div class="ligne">
           <div><label for="experience">Années d'expérience</label><input id="experience" type="number" min="0" value="0"></div>
           <div><label for="tarif">Frais de déplacement</label><input id="tarif" type="number" min="0" placeholder="facultatif"></div>
@@ -112,7 +114,7 @@
     let token = localStorage.getItem('token-technicien');
 
     const conf = await fetch('/api/config').then((r) => r.json());
-    document.querySelector('[data-sous-titre]').textContent = `${conf.nomService} · ${conf.metier}`;
+    document.querySelector('[data-sous-titre]').textContent = conf.nomService;
 
     async function api(chemin, options = {}) {
       const r = await fetch('/api' + chemin, {
@@ -125,16 +127,17 @@
       return data;
     }
 
-    function zonesCases(conteneur, choisies = []) {
+    function cases(conteneur, valeurs, choisies = []) {
       conteneur.innerHTML = '';
-      for (const z of conf.zones) {
+      for (const z of valeurs) {
         const l = document.createElement('label');
         const c = Object.assign(document.createElement('input'), { type: 'checkbox', value: z, checked: choisies.includes(z) });
         l.append(c, z);
         conteneur.append(l);
       }
     }
-    zonesCases($('zones'));
+    cases($('metiers'), conf.metiers);
+    cases($('zones'), conf.zones);
 
     function afficher(section) {
       for (const id of ['accueil', 'nouveau-code', 'espace']) $(id).classList.toggle('cache', id !== section);
@@ -150,6 +153,7 @@
             nom: $('nom').value,
             telephone: $('telephone').value,
             whatsapp: $('whatsapp').value || undefined,
+            metiers: [...$('metiers').querySelectorAll('input:checked')].map((c) => c.value),
             zones: [...$('zones').querySelectorAll('input:checked')].map((c) => c.value),
             competences: $('competences').value,
             experience_ans: Number($('experience').value),
@@ -221,7 +225,7 @@
         const urgent = m.urgence ? ' · <strong style="color:var(--alerte)">URGENT</strong>' : '';
         div.innerHTML = `<div class="ligne"><strong>${m.creneau}</strong><span class="badge ${m.statut}" style="flex:0">${texteStatut(m.statut)}</span></div>
           <p class="info"></p><p></p><div class="ligne"></div>`;
-        div.querySelector('.info').innerHTML = `${m.reference} · ${escape(m.zone)}${m.adresse ? ' — ' + escape(m.adresse) : ''}${urgent}`;
+        div.querySelector('.info').innerHTML = `${m.reference} · ${escape(m.metier)} · ${escape(m.zone)}${m.adresse ? ' — ' + escape(m.adresse) : ''}${urgent}`;
         div.querySelectorAll('p')[1].textContent = `${m.client_nom}${m.client_telephone ? ' · ' + m.client_telephone : ''} : ${m.description}`;
         const actions = div.querySelector('.ligne:last-child');
         const action = (texte, classe, chemin) => {
@@ -266,7 +270,7 @@
     async function charger() {
       const moi = await api('/moi');
       $('bonjour').textContent = `Bonjour ${moi.nom.split(' ')[0]}`;
-      $('resume').textContent = `Zones : ${moi.zones.join(', ')}${moi.note_moyenne ? ` · Note ${moi.note_moyenne.toFixed(1)}/5 (${moi.nb_avis} avis)` : ''}`;
+      $('resume').textContent = `${moi.metiers.join(', ')} · Zones : ${moi.zones.join(', ')}${moi.note_moyenne ? ` · Note ${moi.note_moyenne.toFixed(1)}/5 (${moi.nb_avis} avis)` : ''}`;
       $('actif').checked = moi.actif;
       dessinerPlanning(moi.disponibilites);
       dessinerAbsences(moi.indisponibilites);

@@ -1,8 +1,9 @@
 # Plateforme techniciens + agent IA
 
-Mise en relation « à la Yango » entre clients et techniciens d'un métier, dans une ville.
+Mise en relation « à la Yango » entre clients et techniciens de tous les métiers techniques
+(électricité, plomberie, climatisation, électroménager, informatique, solaire, etc.), dans une ville.
 Un client appelle, écrit sur WhatsApp ou ouvre l'application : l'agent IA lui demande son
-problème, son quartier et **la période où il est disponible**, consulte le calendrier des
+problème (et en déduit le métier), son quartier et **la période où il est disponible**, consulte le calendrier des
 techniciens, propose des créneaux libres et réserve. Le technicien choisi reçoit la mission
 sur WhatsApp et l'accepte dans l'application ; s'il refuse ou ne répond pas sous 30 min,
 elle passe automatiquement au technicien suivant.
@@ -19,8 +20,8 @@ elle passe automatiquement au technicien suivant.
 | Application mobile installable (PWA) : chat client + espace technicien | `public/` |
 | API JSON de l'application et de l'administration | `src/channels/api.js` |
 
-Le métier, la ville et les quartiers se règlent dans `.env` (par défaut : frigoriste /
-climatisation à Abidjan).
+La liste des métiers, la ville et les quartiers se règlent dans `.env` (par défaut :
+12 métiers techniques, Abidjan). Un technicien peut exercer plusieurs métiers.
 
 ## Démarrer en local
 

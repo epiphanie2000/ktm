@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS techniciens (
   nom           TEXT NOT NULL,
   telephone     TEXT NOT NULL UNIQUE,
   whatsapp      TEXT,
+  metiers       TEXT NOT NULL,            -- JSON : ["Électricité","Plomberie"]
   zones         TEXT NOT NULL,            -- JSON : ["Cocody","Plateau"]
   competences   TEXT NOT NULL DEFAULT '', -- texte libre : "split, armoire, chambre froide"
   experience_ans INTEGER NOT NULL DEFAULT 0,
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS interventions (
   technicien_id INTEGER REFERENCES techniciens(id),
   client_nom    TEXT NOT NULL,
   client_telephone TEXT NOT NULL,
+  metier        TEXT NOT NULL,
   zone          TEXT NOT NULL,
   adresse       TEXT,
   description   TEXT NOT NULL,

@@ -17,8 +17,21 @@ export const config = {
   publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
   dbPath: env.DB_PATH || './data/plateforme.db',
 
-  // Le métier servi par la plateforme (un seul).
-  metier: env.METIER || 'Frigoriste / climatisation',
+  // Les métiers techniques proposés aux clients.
+  metiers: list(env.METIERS, [
+    'Électricité',
+    'Plomberie',
+    'Froid et climatisation',
+    'Électroménager',
+    'Informatique et réseaux',
+    'Téléphones et électronique',
+    'Énergie solaire',
+    'Groupe électrogène',
+    'Vidéosurveillance et alarme',
+    'Antenne et TV satellite',
+    'Serrurerie',
+    'Mécanique auto',
+  ]),
   nomService: env.NOM_SERVICE || 'TechniCall',
   ville: env.VILLE || 'Abidjan',
   zones: list(env.ZONES, [

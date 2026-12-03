@@ -10,7 +10,7 @@ const MAINTENANT = '2026-12-07T08:00';
 const semaine = [1, 2, 3, 4, 5].map((j) => ({ jour_semaine: j, debut: '08:00', fin: '18:00' }));
 
 function tech(nom, telephone, zones, extra = {}) {
-  return inscrire({ nom, telephone, zones, consentement: true, disponibilites: semaine, ...extra });
+  return inscrire({ nom, telephone, metiers: ['Froid et climatisation'], zones, consentement: true, disponibilites: semaine, ...extra });
 }
 
 beforeEach(() => {
@@ -19,8 +19,8 @@ beforeEach(() => {
 });
 
 test('inscription : consentement obligatoire et zone vérifiée', () => {
-  assert.throws(() => inscrire({ nom: 'Awa', telephone: '+2250700000001', zones: ['Cocody'] }), /consentement/);
-  assert.throws(() => inscrire({ nom: 'Awa', telephone: '+2250700000001', zones: ['Paris'], consentement: true }), /Zone inconnue/);
+  assert.throws(() => inscrire({ nom: 'Awa', telephone: '+2250700000001', metiers: ['Plomberie'], zones: ['Cocody'] }), /consentement/);
+  assert.throws(() => inscrire({ nom: 'Awa', telephone: '+2250700000001', metiers: ['Plomberie'], zones: ['Paris'], consentement: true }), /Zone inconnue/);
   const { technicien, token } = tech('Awa', '+2250700000001', ['cocody']);
   assert.deepEqual(technicien.zones, ['Cocody']);
   assert.equal(authentifier(token).id, technicien.id);
@@ -32,21 +32,21 @@ test('créneaux : seulement dans le planning, la zone et hors absences', () => {
   const { technicien } = tech('Awa', '+2250700000001', ['Cocody']);
   tech('Bakary', '+2250700000002', ['Yopougon']);
 
-  const r = planning.rechercherCreneaux({ zone: 'Cocody', du: '2026-12-07T00:00', au: '2026-12-07T23:59', maintenant: MAINTENANT });
+  const r = planning.rechercherCreneaux({ metier: 'Froid et climatisation', zone: 'Cocody', du: '2026-12-07T00:00', au: '2026-12-07T23:59', maintenant: MAINTENANT });
   // 8 h + 1 h de délai -> premier créneau à 9 h ; dernier qui finit avant 18 h -> 16 h.
   assert.equal(r.creneaux[0].debut, '2026-12-07T09:00');
   assert.equal(r.creneaux.at(-1).debut, '2026-12-07T16:00');
   assert.ok(r.creneaux.every((c) => c.techniciens_libres === 1));
 
   // Le dimanche n'est pas travaillé.
-  const dimanche = planning.rechercherCreneaux({ zone: 'Cocody', du: '2026-12-13T00:00', au: '2026-12-13T23:59', maintenant: MAINTENANT });
+  const dimanche = planning.rechercherCreneaux({ metier: 'Froid et climatisation', zone: 'Cocody', du: '2026-12-13T00:00', au: '2026-12-13T23:59', maintenant: MAINTENANT });
   assert.equal(dimanche.creneaux.length, 0);
 
   ajouterIndisponibilite(technicien.id, { debut: '2026-12-08T00:00', fin: '2026-12-08T23:59' });
-  const absent = planning.rechercherCreneaux({ zone: 'Cocody', du: '2026-12-08T00:00', au: '2026-12-08T23:59', maintenant: MAINTENANT });
+  const absent = planning.rechercherCreneaux({ metier: 'Froid et climatisation', zone: 'Cocody', du: '2026-12-08T00:00', au: '2026-12-08T23:59', maintenant: MAINTENANT });
   assert.equal(absent.creneaux.length, 0);
 
-  assert.throws(() => planning.rechercherCreneaux({ zone: 'Lyon', du: '2026-12-08T00:00', au: '2026-12-08T23:59' }), /Zone inconnue/);
+  assert.throws(() => planning.rechercherCreneaux({ metier: 'Froid et climatisation', zone: 'Lyon', du: '2026-12-08T00:00', au: '2026-12-08T23:59' }), /Zone inconnue/);
 });
 
 test('réservation : technicien notifié, créneau bloqué, puis confirmation au client', async () => {
@@ -54,6 +54,7 @@ test('réservation : technicien notifié, créneau bloqué, puis confirmation au
   const r = await planning.reserver({
     client_nom: 'Koffi',
     client_telephone: '+2250500000000',
+    metier: 'Froid et climatisation',
     zone: 'Cocody',
     adresse: 'Riviera 2',
     description: 'Climatiseur qui coule',
@@ -65,7 +66,7 @@ test('réservation : technicien notifié, créneau bloqué, puis confirmation au
   assert.equal(journal[0].a, '+2250700000001');
 
   // Le technicien a un seul créneau libre de moins (10 h et 11 h chevauchent 10 h-12 h, 9 h aussi).
-  const apres = planning.rechercherCreneaux({ zone: 'Cocody', du: '2026-12-07T09:00', au: '2026-12-07T14:00', maintenant: MAINTENANT });
+  const apres = planning.rechercherCreneaux({ metier: 'Froid et climatisation', zone: 'Cocody', du: '2026-12-07T09:00', au: '2026-12-07T14:00', maintenant: MAINTENANT });
   assert.deepEqual(apres.creneaux.map((c) => c.debut), ['2026-12-07T12:00']);
 
   // Le numéro du client reste masqué tant que la mission n'est pas acceptée.
@@ -82,7 +83,7 @@ test('refus : la mission passe au technicien suivant, puis en attente', async ()
   const a = tech('Awa', '+2250700000001', ['Cocody'], { experience_ans: 10 }).technicien;
   const b = tech('Bakary', '+2250700000002', ['Cocody'], { experience_ans: 2 }).technicien;
   const r = await planning.reserver({
-    client_nom: 'Koffi', client_telephone: '+2250500000000', zone: 'Cocody', adresse: '',
+    client_nom: 'Koffi', client_telephone: '+2250500000000', metier: 'Froid et climatisation', zone: 'Cocody', adresse: '',
     description: 'Ne refroidit plus', debut: '2026-12-07T14:00', maintenant: MAINTENANT,
   });
   // Charge égale -> le plus expérimenté d'abord.
@@ -102,7 +103,7 @@ test('relance : une proposition sans réponse expire', async () => {
   const a = tech('Awa', '+2250700000001', ['Cocody']).technicien;
   const b = tech('Bakary', '+2250700000002', ['Cocody']).technicien;
   const r = await planning.reserver({
-    client_nom: 'Koffi', client_telephone: '+2250500000000', zone: 'Cocody', adresse: '',
+    client_nom: 'Koffi', client_telephone: '+2250500000000', metier: 'Froid et climatisation', zone: 'Cocody', adresse: '',
     description: 'Bruit anormal', debut: '2026-12-07T14:00', maintenant: MAINTENANT,
   });
   const premier = planning.parReference(r.reference).technicien_id;
@@ -116,7 +117,7 @@ test('relance : une proposition sans réponse expire', async () => {
 test('annulation et note réservées au bon numéro', async () => {
   const a = tech('Awa', '+2250700000001', ['Cocody']).technicien;
   const r = await planning.reserver({
-    client_nom: 'Koffi', client_telephone: '+2250500000000', zone: 'Cocody', adresse: '',
+    client_nom: 'Koffi', client_telephone: '+2250500000000', metier: 'Froid et climatisation', zone: 'Cocody', adresse: '',
     description: 'Fuite de gaz réfrigérant', debut: '2026-12-07T14:00', maintenant: MAINTENANT,
   });
   await assert.rejects(planning.annuler(r.reference, '+2250599999999'), /introuvable/);
@@ -132,4 +133,29 @@ test('planning : heures invalides refusées', () => {
   const { technicien } = tech('Awa', '+2250700000001', ['Cocody']);
   assert.throws(() => definirDisponibilites(technicien.id, [{ jour_semaine: 1, debut: '18:00', fin: '08:00' }]), /fin/);
   assert.throws(() => definirDisponibilites(technicien.id, [{ jour_semaine: 9, debut: '08:00', fin: '18:00' }]), /Jour/);
+});
+
+test('métiers : seuls les techniciens du bon métier sont proposés', async () => {
+  tech('Awa', '+2250700000001', ['Cocody']); // froid et climatisation
+  const plombier = inscrire({
+    nom: 'Moussa', telephone: '+2250700000009', metiers: ['plomberie'], zones: ['Cocody'],
+    consentement: true, disponibilites: semaine,
+  }).technicien;
+  assert.deepEqual(plombier.metiers, ['Plomberie']);
+  assert.throws(
+    () => inscrire({ nom: 'Xavier', telephone: '+2250700000010', metiers: ['Astrologie'], zones: ['Cocody'], consentement: true }),
+    /Métier inconnu/,
+  );
+  const r = planning.rechercherCreneaux({ metier: 'Plomberie', zone: 'Cocody', du: '2026-12-07T09:00', au: '2026-12-07T12:00', maintenant: MAINTENANT });
+  assert.equal(r.techniciens_du_metier_dans_la_zone, 1);
+  const resa = await planning.reserver({
+    client_nom: 'Koffi', client_telephone: '+2250500000000', metier: 'Plomberie', zone: 'Cocody', adresse: '',
+    description: 'Fuite sous l\'évier', debut: '2026-12-07T10:00', maintenant: MAINTENANT,
+  });
+  assert.equal(planning.parReference(resa.reference).technicien_id, plombier.id);
+  assert.match(journal.at(-1).texte, /Plomberie/);
+  assert.equal(
+    planning.rechercherCreneaux({ metier: 'Serrurerie', zone: 'Cocody', du: '2026-12-07T09:00', au: '2026-12-07T18:00', maintenant: MAINTENANT }).creneaux.length,
+    0,
+  );
 });

@@ -36,7 +36,7 @@ export function routesApi() {
   r.get('/config', (req, res) => {
     res.json({
       nomService: config.nomService,
-      metier: config.metier,
+      metiers: config.metiers,
       ville: config.ville,
       zones: config.zones,
       dureeInterventionMinutes: config.dureeInterventionMinutes,

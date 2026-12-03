@@ -25,6 +25,7 @@ beforeEach(() => {
   inscrire({
     nom: 'Awa',
     telephone: '+2250700000001',
+    metiers: ['Froid et climatisation'],
     zones: ['Cocody'],
     consentement: true,
     disponibilites: [0, 1, 2, 3, 4, 5, 6].map((j) => ({ jour_semaine: j, debut: '00:00', fin: '23:59' })),
@@ -44,6 +45,7 @@ test("l'agent appelle l'outil de réservation avec le numéro réel de l'appelan
           input: {
             client_nom: 'Koffi',
             client_telephone: '+2250599999999', // l'agent se trompe de numéro…
+            metier: 'Froid et climatisation',
             zone: 'Cocody',
             adresse: '',
             description: 'Climatiseur en panne',

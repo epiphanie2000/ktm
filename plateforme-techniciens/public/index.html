@@ -39,8 +39,8 @@
 
     const conf = await fetch('/api/config').then((r) => r.json());
     document.querySelector('[data-nom]').textContent = conf.nomService;
-    document.querySelector('[data-sous-titre]').textContent = `${conf.metier} · ${conf.ville}`;
-    document.title = `${conf.nomService} — ${conf.metier}`;
+    document.querySelector('[data-sous-titre]').textContent = `Dépannage à domicile · ${conf.ville}`;
+    document.title = `${conf.nomService} — un technicien chez vous`;
 
     function bulle(texte, qui) {
       const div = document.createElement('div');
@@ -53,7 +53,7 @@
 
     const historique = JSON.parse(sessionStorage.getItem('fil') || '[]');
     if (historique.length) historique.forEach(([t, q]) => bulle(t, q));
-    else bulle(`Bonjour ! Je suis l'assistant ${conf.nomService}. Décrivez-moi votre problème, je vous trouve un technicien (${conf.metier.toLowerCase()}) disponible près de chez vous.`, 'agent');
+    else bulle(`Bonjour ! Je suis l'assistant ${conf.nomService}. Électricité, plomberie, climatisation, électroménager, informatique… Décrivez-moi votre problème, je vous trouve un technicien disponible près de chez vous.`, 'agent');
 
     function memoriser(t, q) {
       historique.push([t, q]);

@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { getDb, transaction } from '../db.js';
 import { config } from '../config.js';
 import { envoyer } from './notifications.js';
-import { ErreurValidation, normaliserZone, normaliserTelephone } from './techniciens.js';
+import { ErreurValidation, normaliserZone, normaliserMetier, normaliserTelephone } from './techniciens.js';
 import {
   ajouterMinutes,
   estDateLocale,
@@ -18,11 +18,11 @@ import {
 
 const PAS_MINUTES = 60; // les créneaux proposés commencent à l'heure pile
 
-function techniciensDeLaZone(db, zone) {
+function techniciensDisponibles(db, metier, zone) {
   return db
     .prepare('SELECT * FROM techniciens WHERE actif = 1 AND consentement = 1')
     .all()
-    .filter((t) => JSON.parse(t.zones).includes(zone));
+    .filter((t) => JSON.parse(t.metiers).includes(metier) && JSON.parse(t.zones).includes(zone));
 }
 
 function estLibre(db, technicienId, debut, fin) {
@@ -57,11 +57,18 @@ function verifierZone(zone) {
   return z;
 }
 
+function verifierMetier(metier) {
+  const m = normaliserMetier(metier);
+  if (!m) throw new ErreurValidation(`Métier inconnu : « ${metier} ». Métiers proposés : ${config.metiers.join(', ')}.`);
+  return m;
+}
+
 /**
- * Créneaux disponibles dans une zone entre deux dates (heure locale).
+ * Créneaux disponibles pour un métier dans une zone, entre deux dates (heure locale).
  * Renvoie au plus `max` créneaux, triés par date, avec le nombre de techniciens libres.
  */
-export function rechercherCreneaux({ zone, du, au, max = 12, maintenant = maintenantLocal() }) {
+export function rechercherCreneaux({ metier, zone, du, au, max = 12, maintenant = maintenantLocal() }) {
+  const m = verifierMetier(metier);
   const z = verifierZone(zone);
   if (!estDateLocale(du) || !estDateLocale(au) || au <= du) {
     throw new ErreurValidation('Période invalide : dates au format AAAA-MM-JJTHH:MM, fin après début.');
@@ -69,7 +76,7 @@ export function rechercherCreneaux({ zone, du, au, max = 12, maintenant = mainte
   if (versMs(au) - versMs(du) > 31 * 24 * 3600_000) throw new ErreurValidation('Période limitée à 31 jours.');
 
   const db = getDb();
-  const techs = techniciensDeLaZone(db, z);
+  const techs = techniciensDisponibles(db, m, z);
   const duree = config.dureeInterventionMinutes;
   // On ne propose pas un créneau qui commence dans moins d'une heure (temps de trajet).
   const auPlusTot = ajouterMinutes(maintenant, 60);
@@ -90,18 +97,18 @@ export function rechercherCreneaux({ zone, du, au, max = 12, maintenant = mainte
     }
     curseur = ajouterMinutes(curseur, PAS_MINUTES);
   }
-  return { zone: z, metier: config.metier, techniciens_dans_la_zone: techs.length, creneaux };
+  return { metier: m, zone: z, techniciens_du_metier_dans_la_zone: techs.length, creneaux };
 }
 
 /** Choisit le technicien : le moins chargé dans la semaine, puis le mieux noté, puis le plus expérimenté. */
-function choisirTechnicien(db, zone, debut, fin, exclus = []) {
+function choisirTechnicien(db, metier, zone, debut, fin, exclus = []) {
   const semaineDebut = ajouterMinutes(debut, -7 * 24 * 60);
   const semaineFin = ajouterMinutes(debut, 7 * 24 * 60);
   const charge = db.prepare(
     `SELECT COUNT(*) AS n FROM interventions WHERE technicien_id = ? AND statut IN ('proposee','confirmee','terminee')
      AND debut BETWEEN ? AND ?`,
   );
-  return techniciensDeLaZone(db, zone)
+  return techniciensDisponibles(db, metier, zone)
     .filter((t) => !exclus.includes(t.id) && estLibre(db, t.id, debut, fin))
     .map((t) => ({ t, charge: charge.get(t.id, semaineDebut, semaineFin).n }))
     .sort(
@@ -118,7 +125,7 @@ function nouvelleReference() {
 
 function messagePourTechnicien(i) {
   return (
-    `${config.nomService} — Nouvelle mission ${i.reference}\n` +
+    `${config.nomService} — Nouvelle mission ${i.reference} (${i.metier})\n` +
     `${libelle(i.debut)} à ${i.zone}${i.adresse ? ` (${i.adresse})` : ''}\n` +
     `Problème : ${i.description}${i.urgence ? ' — URGENT' : ''}\n` +
     `Acceptez ou refusez dans les ${config.delaiAcceptationMinutes} min : ${config.publicUrl}/technicien.html`
@@ -133,6 +140,7 @@ async function proposer(intervention, technicien) {
 export async function reserver({
   client_nom,
   client_telephone,
+  metier,
   zone,
   adresse,
   description,
@@ -141,6 +149,7 @@ export async function reserver({
   canal = 'app',
   maintenant = maintenantLocal(),
 }) {
+  const m = verifierMetier(metier);
   const z = verifierZone(zone);
   const telephone = normaliserTelephone(client_telephone);
   if (!client_nom || String(client_nom).trim().length < 2) throw new ErreurValidation('Nom du client manquant.');
@@ -150,16 +159,17 @@ export async function reserver({
   const fin = ajouterMinutes(debut, config.dureeInterventionMinutes);
 
   const { intervention, technicien } = transaction((db) => {
-    const technicien = choisirTechnicien(db, z, debut, fin);
+    const technicien = choisirTechnicien(db, m, z, debut, fin);
     const reference = nouvelleReference();
     db.prepare(
-      `INSERT INTO interventions (reference, technicien_id, client_nom, client_telephone, zone, adresse, description, urgence, debut, fin, statut, canal, propose_le)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      `INSERT INTO interventions (reference, technicien_id, client_nom, client_telephone, metier, zone, adresse, description, urgence, debut, fin, statut, canal, propose_le)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
     ).run(
       reference,
       technicien?.id ?? null,
       String(client_nom).trim(),
       telephone,
+      m,
       z,
       adresse ? String(adresse).trim() : null,
       String(description).trim(),
@@ -194,7 +204,7 @@ async function reattribuer(intervention, technicienSortant) {
   if (technicienSortant && !refus.includes(technicienSortant)) refus.push(technicienSortant);
 
   const suivant = transaction((d) => {
-    const t = choisirTechnicien(d, intervention.zone, intervention.debut, intervention.fin, refus);
+    const t = choisirTechnicien(d, intervention.metier, intervention.zone, intervention.debut, intervention.fin, refus);
     d.prepare(
       `UPDATE interventions SET technicien_id = ?, statut = ?, refus = ?, propose_le = datetime('now') WHERE id = ?`,
     ).run(t?.id ?? null, t ? 'proposee' : 'en_attente', JSON.stringify(refus), intervention.id);
@@ -294,6 +304,7 @@ export function vueClient(i) {
     statut: i.statut,
     creneau: libelle(i.debut),
     debut: i.debut,
+    metier: i.metier,
     zone: i.zone,
     adresse: i.adresse,
     description: i.description,
@@ -311,7 +322,7 @@ export function interventionsClient(telephone) {
 export function interventionsTechnicien(technicienId) {
   return getDb()
     .prepare(
-      `SELECT reference, client_nom, client_telephone, zone, adresse, description, urgence, debut, fin, statut
+      `SELECT reference, client_nom, client_telephone, metier, zone, adresse, description, urgence, debut, fin, statut
        FROM interventions WHERE technicien_id = ? AND statut != 'annulee' ORDER BY debut`,
     )
     .all(technicienId)

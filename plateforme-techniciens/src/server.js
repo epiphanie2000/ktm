@@ -29,7 +29,7 @@ export function creerApplication() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   getDb();
   creerApplication().listen(config.port, () => {
-    console.log(`${config.nomService} (${config.metier}, ${config.ville}) démarré sur ${config.publicUrl}`);
+    console.log(`${config.nomService} (${config.metiers.length} métiers, ${config.ville}) démarré sur ${config.publicUrl}`);
     if (!twilioActif) console.log('Twilio non configuré : les notifications s\'affichent dans la console.');
     if (!process.env.ANTHROPIC_API_KEY) console.log('ANTHROPIC_API_KEY absent : l\'agent IA ne pourra pas répondre.');
   });

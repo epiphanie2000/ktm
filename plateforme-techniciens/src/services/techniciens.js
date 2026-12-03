@@ -23,6 +23,23 @@ export function normaliserZone(zone) {
   return config.zones.find((z) => sansAccents(z) === cible) || null;
 }
 
+/** Retrouve un métier de la liste officielle (accents et majuscules ignorés). */
+export function normaliserMetier(metier) {
+  if (!metier) return null;
+  const cible = sansAccents(String(metier));
+  return config.metiers.find((m) => sansAccents(m) === cible) || null;
+}
+
+function verifierMetiers(liste) {
+  const metiers = (liste || []).map((m) => {
+    const n = normaliserMetier(m);
+    if (!n) throw new ErreurValidation(`Métier inconnu : « ${m} ». Métiers possibles : ${config.metiers.join(', ')}`);
+    return n;
+  });
+  if (metiers.length === 0) throw new ErreurValidation('Choisissez au moins un métier.');
+  return [...new Set(metiers)];
+}
+
 export function normaliserTelephone(tel) {
   const brut = String(tel || '').replace(/^whatsapp:/, '').replace(/[\s.\-()]/g, '');
   if (!/^\+?\d{8,15}$/.test(brut)) throw new ErreurValidation(`Numéro de téléphone invalide : « ${tel} »`);
@@ -32,7 +49,7 @@ export function normaliserTelephone(tel) {
 function publier(t) {
   if (!t) return null;
   const { token_hash, ...reste } = t;
-  return { ...reste, zones: JSON.parse(t.zones), consentement: !!t.consentement, actif: !!t.actif };
+  return { ...reste, metiers: JSON.parse(t.metiers), zones: JSON.parse(t.zones), consentement: !!t.consentement, actif: !!t.actif };
 }
 
 export function inscrire(donnees) {
@@ -40,6 +57,7 @@ export function inscrire(donnees) {
   if (nom.length < 2) throw new ErreurValidation('Le nom est obligatoire.');
   const telephone = normaliserTelephone(donnees.telephone);
   const whatsapp = donnees.whatsapp ? normaliserTelephone(donnees.whatsapp) : telephone;
+  const metiers = verifierMetiers(donnees.metiers);
   const zones = (donnees.zones || []).map((z) => {
     const n = normaliserZone(z);
     if (!n) throw new ErreurValidation(`Zone inconnue : « ${z} ». Zones possibles : ${config.zones.join(', ')}`);
@@ -59,13 +77,14 @@ export function inscrire(donnees) {
 
   const res = db
     .prepare(
-      `INSERT INTO techniciens (nom, telephone, whatsapp, zones, competences, experience_ans, tarif_deplacement, source, consentement, token_hash)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      `INSERT INTO techniciens (nom, telephone, whatsapp, metiers, zones, competences, experience_ans, tarif_deplacement, source, consentement, token_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     )
     .run(
       nom,
       telephone,
       whatsapp,
+      JSON.stringify(metiers),
       JSON.stringify([...new Set(zones)]),
       String(donnees.competences || '').slice(0, 500),
       Math.max(0, Number(donnees.experience_ans) || 0),
@@ -112,6 +131,10 @@ export function mettreAJour(id, donnees) {
     if (!zones.length) throw new ErreurValidation('Au moins une zone est nécessaire.');
     champs.push('zones = ?');
     valeurs.push(JSON.stringify([...new Set(zones)]));
+  }
+  if (donnees.metiers) {
+    champs.push('metiers = ?');
+    valeurs.push(JSON.stringify(verifierMetiers(donnees.metiers)));
   }
   if (typeof donnees.competences === 'string') {
     champs.push('competences = ?');
